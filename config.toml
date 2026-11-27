@@ -3,7 +3,6 @@
 
 [general]
 chain = "solana"
-mode = "paper"              # only "paper" is implemented; no real orders are ever sent
 cycle_seconds = 120         # pause between full scan cycles
 max_deep_candidates = 5     # tokens per cycle that get candles + trades + safety checks
 db_path = "data/bot.sqlite"
@@ -61,3 +60,24 @@ bot_max_trades_per_window = 40  # wallets with more trades than this in one 300-
 enabled = true
 max_lookups_per_cycle = 3   # X API quotas are small; only the best candidates are looked up
 cache_minutes = 30
+
+[live]
+# REAL MONEY. Read the "Live trading" section of the README before changing anything here.
+# The wallet key is never put in this file: set SOLANA_PRIVATE_KEY (base58) or
+# SOLANA_KEYPAIR_PATH (solana-keygen JSON) in the environment. Use a NEW wallet
+# that holds only what you can afford to lose.
+enabled = false             # master switch for --live
+dry_run = true              # build, sign and simulate swaps but never send them
+auto_trade = false          # let the strategy buy on its own (otherwise it only flags signals)
+auto_exits = true           # stop loss / take profit / trailing stop sell automatically
+max_position_usd = 10       # hard cap per buy, manual or automatic
+max_total_exposure_usd = 30 # hard cap on the cost of all open live positions combined
+max_daily_loss_usd = 20     # no new buys after losing this much in a UTC day
+max_slippage_bps = 300      # 3% for buys
+exit_slippage_bps = 1500    # 15% for sells: getting out matters more than price
+max_price_impact_pct = 0.03 # refuse buys whose Jupiter quote moves the price more than 3%
+min_sol_reserve = 0.02      # SOL always left in the wallet for transaction fees
+priority_fee_max_lamports = 1000000   # 0.001 SOL cap on the priority fee per swap
+confirm_timeout_seconds = 60
+db_path = "data/live.sqlite"          # live positions are kept apart from paper ones
+jupiter_url = "https://lite-api.jup.ag/swap/v1"

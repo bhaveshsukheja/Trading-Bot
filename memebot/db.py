@@ -18,15 +18,18 @@ CREATE TABLE IF NOT EXISTS positions (
     status TEXT DEFAULT 'open', exit_ts REAL, exit_reason TEXT, score REAL);
 CREATE TABLE IF NOT EXISTS fills (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, token TEXT, symbol TEXT, side TEXT,
-    tokens REAL, price REAL, usd REAL, reason TEXT);
+    tokens REAL, price REAL, usd REAL, reason TEXT, tx TEXT DEFAULT '');
 """
 
 
 def connect(path):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    con = sqlite3.connect(path)
+    con = sqlite3.connect(path, timeout=30)   # the bot and the terminal share the file
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(fills)")}
+    if "tx" not in cols:   # databases created before live trading existed
+        con.execute("ALTER TABLE fills ADD COLUMN tx TEXT DEFAULT ''")
     return con
 
 

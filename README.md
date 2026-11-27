@@ -1,8 +1,11 @@
 # Trading-Bot
 
-An automated **paper-trading** bot for Solana memecoins. It scans the market in a
-loop, scores tokens, and opens and closes simulated positions with strict risk
-limits. **It never sends a real order and never touches a wallet or private key.**
+A Solana memecoin bot with an interactive trading terminal. It scans the market
+in a loop, scores tokens, and manages positions with strict risk limits.
+
+It runs in **paper mode** (simulated money) unless you deliberately switch on
+live trading, which swaps real SOL through the Jupiter aggregator from a wallet
+whose key you provide. Read "Live trading" below before doing that.
 
 ## Read this first
 
@@ -62,6 +65,14 @@ Requires Python 3.11+.
 pip install -r requirements.txt
 ```
 
+The trading terminal (bot runs in the background while you watch and trade):
+
+```bash
+python -m memebot terminal
+```
+
+Headless bot loop, and a printed summary:
+
 ```bash
 python -m memebot run
 ```
@@ -70,8 +81,83 @@ python -m memebot run
 python -m memebot status
 ```
 
-`python -m memebot run --once` runs a single cycle. State lives in
-`data/bot.sqlite` and the log in `data/bot.log` (both git-ignored).
+Add `--live` to any of them to use the real wallet (see below).
+`python -m memebot run --once` runs a single cycle. Paper state lives in
+`data/bot.sqlite`, live state in `data/live.sqlite`, the log in `data/bot.log`
+(all git-ignored).
+
+### Terminal commands
+
+| Command | What it does |
+| --- | --- |
+| `buy <symbol\|address> [usd]` | shows a quote, price impact and RugCheck result, then waits for `yes` |
+| `sell <symbol\|#id> [percent]` | sells part or all of a position, after `yes` |
+| `panic` | sells every open position, after `yes` |
+| `info <symbol\|address>` | price, liquidity, price changes, RugCheck, filter result |
+| `auto on\|off` | let the bot buy its own signals |
+| `exits on\|off` | automatic stop loss / take profit / trailing stop |
+| `scan` (or F5) | start a scan cycle now |
+| `wallet`, `history`, `help`, `quit` (or Ctrl+Q) | |
+
+A confirmation expires after 60 seconds; anything other than `yes` cancels it.
+
+## Live trading
+
+**This spends real money. Memecoins can go to zero within minutes, and you can
+lose everything you put in the wallet.** In paper testing so far the strategy
+has lost money: its first five closed trades were all losses, and the
+positions it was still holding had lost roughly 90–98% two weeks later.
+
+How it works: buys swap SOL into the token, sells swap back to SOL, using
+Jupiter's free `lite-api.jup.ag` endpoints. Transactions are built by Jupiter,
+**signed locally** (the key never leaves your machine and is never logged or
+saved), and sent through a Solana RPC node.
+
+Setup, in this order:
+
+1. Create a **brand-new wallet** used only for this bot, and fund it with an
+   amount you are prepared to lose entirely. Never use your main wallet.
+2. Export its private key and put it in the environment (not in any file in
+   this repo):
+
+   ```bash
+   export SOLANA_PRIVATE_KEY=<base58 private key>
+   ```
+
+   or point `SOLANA_KEYPAIR_PATH` at a `solana-keygen` JSON file.
+3. Recommended: use your own RPC endpoint. The public one rate-limits and is
+   unreliable for sending transactions.
+
+   ```bash
+   export SOLANA_RPC_URL=<your RPC URL>
+   ```
+
+4. In `config.toml` set `[live] enabled = true`. Leave `dry_run = true` and
+   start the terminal with `--live`: every trade is built, signed and
+   **simulated** on-chain, but nothing is sent. Check the log says
+   "simulation OK".
+5. Only then set `dry_run = false`. Start with manual trades. Automatic live
+   buying additionally needs `auto_trade = true` and `auto on` in the terminal.
+
+Hard limits (in `[live]`, enforced on every manual and automatic buy):
+`max_position_usd` per trade, `max_total_exposure_usd` across open
+positions, `max_daily_loss_usd` per UTC day, `max_price_impact_pct`, slippage
+caps, and a `min_sol_reserve` left for fees. Sells are never blocked by price
+impact, because getting out matters more than the price.
+
+What has and has not been tested:
+
+- Tested against the real APIs with a throwaway, **unfunded** wallet: Jupiter
+  quotes, swap-transaction building, local signing, on-chain simulation, wallet
+  balance reads, and every refusal path.
+- **Not tested: a real, funded swap being sent and confirmed.** I had no
+  funded wallet to test with. Your first live trades (small ones) are that test.
+  If a transaction is not confirmed in time, the bot re-checks the wallet's
+  balance to decide whether it landed; check the signature on a Solana explorer
+  if anything looks wrong.
+- Known risks it does not protect against: MEV/sandwich attacks, tokens that
+  block selling (honeypots; RugCheck catches some), transfer-fee tokens, and the
+  price moving between the 2–60 second checks.
 
 To enable X research, set the token before starting:
 
@@ -88,13 +174,5 @@ policy, or `tmux`. The bot survives restarts because all state is in SQLite.
 ```bash
 python -m unittest discover -s tests
 ```
-
-## Going live
-
-Not implemented, deliberately. Before considering real money: run paper mode for
-weeks, check that it is profitable **after** simulated costs across a meaningful
-number of trades, and understand why. Live execution would also need a swap
-integration, a dedicated wallet holding only money you can afford to lose, and
-handling for failed and front-run transactions.
 
 Nothing here is financial advice.

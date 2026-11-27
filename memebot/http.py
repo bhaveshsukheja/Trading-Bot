@@ -14,6 +14,7 @@ MIN_INTERVAL = {
     "api.dexscreener.com": 0.5,
     "api.rugcheck.xyz": 1.0,
     "api.x.com": 1.0,
+    "lite-api.jup.ag": 1.5,         # free Jupiter tier returned HTTP 429 on back-to-back calls
 }
 
 _session = requests.Session()
@@ -26,6 +27,14 @@ class HttpError(Exception):
 
 
 def get_json(url, params=None, headers=None, retries=2, timeout=20):
+    return request_json("GET", url, params=params, headers=headers, retries=retries, timeout=timeout)
+
+
+def post_json(url, body, headers=None, retries=2, timeout=30):
+    return request_json("POST", url, json_body=body, headers=headers, retries=retries, timeout=timeout)
+
+
+def request_json(method, url, params=None, json_body=None, headers=None, retries=2, timeout=20):
     host = urlparse(url).netloc
     for attempt in range(retries + 1):
         wait = _last_call.get(host, 0) + MIN_INTERVAL.get(host, 0.2) - time.monotonic()
@@ -33,7 +42,8 @@ def get_json(url, params=None, headers=None, retries=2, timeout=20):
             time.sleep(wait)
         _last_call[host] = time.monotonic()
         try:
-            r = _session.get(url, params=params, headers=headers, timeout=timeout)
+            r = _session.request(method, url, params=params, json=json_body,
+                                 headers=headers, timeout=timeout)
         except requests.RequestException as e:
             err = str(e)
         else:
